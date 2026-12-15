@@ -1,0 +1,16 @@
+[project]
+name = "taiga-mcp"
+version = "0.1.0"
+description = "MCP-сервер для задач self-hosted Taiga (taiga.netsurfers.ru)"
+requires-python = ">=3.12"
+dependencies = ["mcp>=2,<3", "httpx>=0.27"]
+
+[project.scripts]
+taiga-mcp = "taiga_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["taiga_mcp"]
