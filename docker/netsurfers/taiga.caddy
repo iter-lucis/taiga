@@ -1,0 +1,11 @@
+# Taiga на taiga.netsurfers.ru. Кладётся в общий edge-Caddy: /opt/edge/conf/sites/taiga.caddy.
+# Сниппеты security_headers и upstream — в /opt/edge/conf/Caddyfile.
+taiga.netsurfers.ru {
+	import security_headers
+	encode zstd gzip
+	# Вложения до 100 МБ — как client_max_body_size в taiga-gateway.
+	request_body {
+		max_size 100MB
+	}
+	import upstream * taiga-gateway 80
+}

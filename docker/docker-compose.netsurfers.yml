@@ -1,0 +1,72 @@
+# Прод netsurfers (cloud.ru): поверх upstream docker-compose.yml.
+# Подключается строкой COMPOSE_FILE=docker-compose.yml:docker-compose.netsurfers.yml в .env.
+# Наружу Taiga отдаёт edge-Caddy хоста (сеть edge), своих портов на хосте нет:
+# опубликованный порт docker обходит ufw и торчал бы в интернет.
+
+name: taiga
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+services:
+  taiga-db:
+    <<: *restart
+    mem_limit: 512m
+
+  taiga-back:
+    <<: *restart
+    image: taigaio/taiga-back:6.10.2
+    mem_limit: 768m
+    environment:
+      LANGUAGE_CODE: "ru"
+      CELERY_TIMEZONE: "Europe/Samara"
+
+  taiga-async:
+    <<: *restart
+    image: taigaio/taiga-back:6.10.2
+    mem_limit: 768m
+    environment:
+      LANGUAGE_CODE: "ru"
+      CELERY_TIMEZONE: "Europe/Samara"
+
+  taiga-async-rabbitmq:
+    <<: *restart
+    mem_limit: 384m
+
+  taiga-front:
+    <<: *restart
+    image: taigaio/taiga-front:6.10.3
+    mem_limit: 128m
+    environment:
+      DEFAULT_LANGUAGE: "ru"
+
+  taiga-events:
+    <<: *restart
+    image: taigaio/taiga-events:6.10.0
+    mem_limit: 256m
+
+  taiga-events-rabbitmq:
+    <<: *restart
+    mem_limit: 384m
+
+  taiga-protected:
+    <<: *restart
+    image: taigaio/taiga-protected:6.10.1
+    mem_limit: 256m
+
+  taiga-gateway:
+    <<: *restart
+    mem_limit: 128m
+    ports: !reset []
+    networks:
+      taiga:
+      edge:
+        aliases:
+          - taiga-gateway
+
+networks:
+  edge:
+    external: true

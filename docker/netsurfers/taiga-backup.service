@@ -1,0 +1,12 @@
+# /etc/systemd/system/taiga-backup.service
+[Unit]
+Description=Резервное копирование Taiga (база + вложения)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/taiga/docker/netsurfers/backup.sh
+# Не мешать CRM: низкий приоритет CPU и диска.
+Nice=10
+IOSchedulingClass=idle

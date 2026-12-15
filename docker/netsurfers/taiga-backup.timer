@@ -1,0 +1,12 @@
+# /etc/systemd/system/taiga-backup.timer
+[Unit]
+Description=Ежедневный бэкап Taiga
+
+[Timer]
+# 03:50 — после бэкапов CRM (03:30) и mts-site (03:40).
+OnCalendar=*-*-* 03:50:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
