@@ -2,6 +2,7 @@
 # Ночной бэкап Taiga: дамп базы + вложения (том media). Хранение — 14 дней.
 # Запускает taiga-backup.service; руками: sudo systemctl start taiga-backup.service
 set -euo pipefail
+umask 077  # в дампе — вся база Taiga, читать только root
 
 TAIGA_DIR="${TAIGA_DIR:-/opt/taiga/docker}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/taiga}"
