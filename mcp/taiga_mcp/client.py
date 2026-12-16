@@ -16,12 +16,14 @@ def _load_settings() -> dict[str, str]:
             if "=" in line and not line.lstrip().startswith("#"):
                 key, value = line.split("=", 1)
                 settings[key.strip()] = value.strip()
-    for key in ("TAIGA_URL", "TAIGA_USERNAME", "TAIGA_PASSWORD"):
+    for key in ("TAIGA_URL", "TAIGA_TOKEN", "TAIGA_USERNAME", "TAIGA_PASSWORD"):
         if os.environ.get(key):
             settings[key] = os.environ[key]
-    missing = [k for k in ("TAIGA_URL", "TAIGA_USERNAME", "TAIGA_PASSWORD") if not settings.get(k)]
+    # Ключ приложения не зависит от пароля; логин/пароль — запасной способ входа.
+    needed = ("TAIGA_URL", "TAIGA_TOKEN") if settings.get("TAIGA_TOKEN") else ("TAIGA_URL", "TAIGA_USERNAME", "TAIGA_PASSWORD")
+    missing = [k for k in needed if not settings.get(k)]
     if missing:
-        raise RuntimeError(f"Не заданы {', '.join(missing)}: env или {CREDENTIALS_FILE}")
+        raise RuntimeError(f"Не заданы {', '.join(missing)} (или TAIGA_TOKEN): env или {CREDENTIALS_FILE}")
     return settings
 
 
@@ -32,8 +34,9 @@ class TaigaError(Exception):
 class TaigaClient:
     def __init__(self) -> None:
         s = _load_settings()
-        self._username = s["TAIGA_USERNAME"]
-        self._password = s["TAIGA_PASSWORD"]
+        self._app_token = s.get("TAIGA_TOKEN")
+        self._username = s.get("TAIGA_USERNAME")
+        self._password = s.get("TAIGA_PASSWORD")
         self.base_url = s["TAIGA_URL"].rstrip("/")
         self._http = httpx.Client(
             base_url=f"{self.base_url}/api/v1",
@@ -52,6 +55,13 @@ class TaigaClient:
         self._token = r.json()["auth_token"]
 
     def request(self, method: str, path: str, **kwargs):
+        if self._app_token:
+            r = self._http.request(method, path, headers={"Authorization": f"Application {self._app_token}"}, **kwargs)
+            if r.status_code == 401:
+                raise TaigaError("Ключ приложения Taiga не принят: отозван? Выпустите новый (README)")
+            if r.status_code >= 400:
+                raise TaigaError(f"{method} {path} → {r.status_code}: {r.text[:500]}")
+            return r.json() if r.content else None
         for attempt in range(2):
             if self._token is None:
                 self._login()
