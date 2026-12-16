@@ -90,12 +90,14 @@ def _brief(proj: dict, kind: str, item: dict) -> dict:
         out["story_ref"] = item["user_story_extra_info"]["ref"]
     if item.get("due_date"):
         out["due_date"] = item["due_date"]
+    if kind == "story" and item.get("swimlane"):
+        out["swimlane"] = next((s["name"] for s in proj.get("swimlanes") or [] if s["id"] == item["swimlane"]), None)
     return out
 
 
 @mcp.tool()
 def list_projects() -> list[dict]:
-    """Все проекты Taiga, доступные боту: slug (им указывать проект в других инструментах), имя, описание."""
+    """Все проекты Taiga, доступные владельцу ключа: slug (им указывать проект в других инструментах), имя, описание."""
     return [
         {"slug": p["slug"], "name": p["name"], "description": (p.get("description") or "")[:200],
          "kanban": p.get("is_kanban_activated"), "scrum": p.get("is_backlog_activated")}
@@ -123,6 +125,7 @@ def get_project(project: str) -> dict:
         "priorities": [t["name"] for t in p.get("priorities", [])],
         "severities": [t["name"] for t in p.get("severities", [])],
         "tags": list((p.get("tags_colors") or {}).keys()),
+        "swimlanes": [s["name"] for s in p.get("swimlanes") or []],
     }
 
 
@@ -191,8 +194,12 @@ def get_item(project: str, ref: int, type: ItemType = "story") -> dict:
     return out
 
 
-def _fields(p: dict, type: str, status, assignee, tags, due_date) -> dict:
+def _fields(p: dict, type: str, status, assignee, tags, due_date, swimlane) -> dict:
     body = {}
+    if swimlane:
+        if type != "story":
+            raise TaigaError("swimlane — только для story")
+        body["swimlane"] = _named(p.get("swimlanes") or [], swimlane, "Полоса")
     if status:
         body["status"] = _status_id(p, type, status)
     if assignee is not None:
@@ -229,16 +236,18 @@ def create_item(
     issue_type: str | None = None,
     priority: str | None = None,
     severity: str | None = None,
+    swimlane: str | None = None,
 ) -> dict:
     """Создать элемент. type: story (карточка канбана), task, issue (баг), epic.
 
     description — Markdown. status — имя статуса (иначе статус по умолчанию). assignee — @username.
+    swimlane — для story: полоса доски по имени из get_project (иначе полоса по умолчанию).
     due_date — YYYY-MM-DD. story_ref — для task: номер истории-родителя. epic_ref — для story: добавить в эпик.
     issue_type / priority / severity — только для issue, по именам из get_project.
     """
     p = _project(project)
     body = {"project": p["id"], "subject": subject, "description": description}
-    body.update(_fields(p, type, status, assignee, tags, due_date))
+    body.update(_fields(p, type, status, assignee, tags, due_date, swimlane))
     if story_ref is not None:
         if type != "task":
             raise TaigaError("story_ref — только для task")
@@ -272,15 +281,16 @@ def update_item(
     tags: list[str] | None = None,
     due_date: str | None = None,
     comment: str | None = None,
+    swimlane: str | None = None,
 ) -> dict:
-    """Изменить элемент по номеру. Передавайте только то, что меняется.
+    """Изменить элемент по номеру. Передавайте только то, что меняется. swimlane — перенести story в полосу.
 
     assignee="" — снять исполнителя; due_date="" — убрать срок; tags заменяет список тегов целиком.
     comment — добавить комментарий в том же изменении.
     """
     p = _project(project)
     item = _by_ref(p, type, ref)
-    body = _fields(p, type, status, assignee, tags, due_date)
+    body = _fields(p, type, status, assignee, tags, due_date, swimlane)
     if subject is not None:
         body["subject"] = subject
     if description is not None:
@@ -307,8 +317,8 @@ def add_comment(project: str, ref: int, text: str, type: ItemType = "story") -> 
 def create_project(name: str, description: str = "", kanban: bool = True, members: list[str] | None = None) -> dict:
     """Создать проект. kanban=True — шаблон «Канбан», False — «Скрам» (бэклог и спринты).
 
-    members — кого сразу добавить участниками, лучше по email: проект, созданный ботом, людям не виден,
-    пока их не добавят. По @username Taiga пускает только тех, с кем у бота уже есть общий проект.
+    members — кого сразу добавить участниками, лучше по email: закрытый проект видят только участники.
+    По @username Taiga пускает только тех, с кем уже есть общий проект.
     """
     c = client()
     templates = c.get("/project-templates")
